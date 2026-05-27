@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>QuizRoyale — Arena</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=DM+Sans:wght@300;400;500&display=swap"
+          rel="stylesheet"/>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --cream: #FAF7F2; --ivory: #F2EDE4; --ivory-dk: #EAE2D6;
+            --gold: #C9A84C; --gold-lt: #E8C97A; --gold-dk: #9A6E2A;
+            --ink: #1A1614; --muted: #7A6E65; --border: #DDD5C8; --white: #FFFFFF;
+            --green: #2E7D52; --green-lt: #EAF5EE; --red: #C0392B; --red-lt: #FDECEA;
+            --shadow-sm: 0 4px 16px rgba(26,22,20,.07); --shadow: 0 12px 40px rgba(26,22,20,.10);
+            --radius: 16px;
+        }
+
+        body { font-family: 'DM Sans', sans-serif; background: var(--cream); min-height: 100vh; color: var(--ink); }
+
+        nav {
+            background: var(--white); border-bottom: 1px solid var(--border);
+            padding: 0 clamp(16px,4vw,40px); height: 64px;
+            display: flex; align-items: center; justify-content: space-between;
+            position: sticky; top: 0; z-index: 100; box-shadow: var(--shadow-sm);
+        }
+        .nav-brand {
+            display: flex; align-items: center; gap: 10px;
+            font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; font-weight: 700;
+            color: var(--ink); text-decoration: none;
+        }
+        .nav-brand .crown-ico {
+            width: 36px; height: 36px;
+            background: linear-gradient(135deg, var(--gold-lt), var(--gold));
+            border-radius: 10px; display: flex; align-items: center; justify-content: center;
+            font-size: 17px; box-shadow: 0 4px 12px rgba(201,168,76,.35);
+        }
+        .nav-brand span { color: var(--gold-dk); }
+        .nav-right { display: flex; align-items: center; gap: 14px; }
+        .ws-badge {
+            display: flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 500;
+            color: var(--muted); background: var(--ivory); border: 1px solid var(--border);
+            border-radius: 20px; padding: 5px 12px;
+        }
+        .ws-dot {
+            width: 7px; height: 7px; border-radius: 50%;
+            background: #aaa; /* BUG FIX A: starts grey (disconnected), JS sets green on open */
+            transition: background .3s;
+        }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+        .ws-dot.connected { background: #27AE60; animation: pulse 2s ease-in-out infinite; }
+        .user-pill {
+            display: flex; align-items: center; gap: 9px; background: var(--ivory);
+            border: 1px solid var(--border); border-radius: 20px; padding: 5px 14px 5px 6px;
+            font-size: .85rem; font-weight: 500;
+        }
+        .avatar {
+            width: 28px; height: 28px; border-radius: 50%;
+            background: linear-gradient(135deg, var(--gold-lt), var(--gold-dk));
+            display: flex; align-items: center; justify-content: center;
+            font-size: .7rem; font-weight: 700; color: var(--white);
+            text-transform: uppercase; flex-shrink: 0;
+        }
+
+        .arena {
+            display: grid; grid-template-columns: 300px 1fr; gap: 24px;
+            padding: 24px clamp(16px,4vw,40px); max-width: 1280px; margin: 0 auto;
+            min-height: calc(100vh - 64px); align-items: start;
+        }
+
+        /* LEADERBOARD */
+        .leaderboard-panel {
+            background: var(--white); border: 1px solid var(--border); border-radius: 20px;
+            box-shadow: var(--shadow-sm); overflow: hidden; position: sticky; top: 88px;
+        }
+        .panel-header {
+            padding: 20px 22px 16px; border-bottom: 1px solid var(--border);
+            background: linear-gradient(135deg, var(--ivory) 0%, var(--white) 100%);
+        }
+        .panel-header h2 {
+            font-family: 'Cormorant Garamond', serif; font-size: 1.3rem; font-weight: 700;
+            display: flex; align-items: center; gap: 8px; color: var(--ink);
+        }
+        .live-tag {
+            font-family: 'DM Sans', sans-serif; font-size: .65rem; font-weight: 500;
+            background: var(--gold); color: var(--white); border-radius: 6px;
+            padding: 2px 7px; letter-spacing: .5px; text-transform: uppercase;
+        }
+        .lb-list { padding: 10px 0; max-height: calc(100vh - 220px); overflow-y: auto; scroll-behavior: smooth; }
+        .lb-list::-webkit-scrollbar { width: 4px; }
+        .lb-list::-webkit-scrollbar-track { background: transparent; }
+        .lb-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+        .lb-count { font-size: .72rem; color: var(--muted); margin-top: 2px; }
+        .lb-item {
+            display: flex; align-items: center; gap: 12px; padding: 11px 22px;
+            transition: background .15s; cursor: default;
+        }
+        .lb-item:hover { background: var(--ivory); }
+        .lb-item.is-me {
+            background: linear-gradient(90deg, rgba(201,168,76,.08), transparent);
+            border-left: 3px solid var(--gold);
+        }
+        .lb-rank {
+            width: 24px; text-align: center; font-family: 'Cormorant Garamond', serif;
+            font-size: 1.1rem; font-weight: 700; color: var(--muted); flex-shrink: 0;
+        }
+        .lb-rank.top1{color:#C9A84C} .lb-rank.top2{color:#9EA0A5} .lb-rank.top3{color:#C47335}
+        .lb-avatar {
+            width: 34px; height: 34px; border-radius: 50%;
+            background: linear-gradient(135deg, var(--gold-lt), var(--gold-dk));
+            display: flex; align-items: center; justify-content: center;
+            font-size: .72rem; font-weight: 700; color: var(--white);
+            text-transform: uppercase; flex-shrink: 0;
+        }
+        .lb-info { flex: 1; min-width: 0; }
+        .lb-name { font-weight: 500; font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .lb-detail { font-size: .72rem; color: var(--muted); margin-top: 1px; }
+        .lb-score { font-family: 'Cormorant Garamond', serif; font-size: 1.15rem; font-weight: 700; color: var(--gold-dk); flex-shrink: 0; }
+        .lb-empty { padding: 24px 22px; text-align: center; color: var(--muted); font-size: .85rem; }
+
+        /* QUIZ PANEL */
+        .quiz-panel { display: flex; flex-direction: column; gap: 20px; }
+        .quiz-meta {
+            background: var(--white); border: 1px solid var(--border); border-radius: var(--radius);
+            padding: 18px 24px; display: flex; align-items: center; gap: 20px;
+            box-shadow: var(--shadow-sm); flex-wrap: wrap;
+        }
+        .meta-item { display: flex; flex-direction: column; }
+        .meta-lbl { font-size: .7rem; font-weight: 500; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
+        .meta-val { font-family: 'Cormorant Garamond', serif; font-size: 1.4rem; font-weight: 700; color: var(--ink); line-height: 1.2; }
+        .meta-val.gold { color: var(--gold-dk); }
+        .timer-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-left: auto; }
+        .timer-ring { position: relative; width: 52px; height: 52px; }
+        .timer-ring svg { transform: rotate(-90deg); }
+        .timer-ring circle.bg { fill: none; stroke: var(--ivory-dk); stroke-width: 4; }
+        .timer-ring circle.progress {
+            fill: none; stroke: var(--gold); stroke-width: 4; stroke-linecap: round;
+            stroke-dasharray: 138; stroke-dashoffset: 138; transition: stroke-dashoffset 1s linear;
+        }
+        .timer-num {
+            position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+            font-family: 'Cormorant Garamond', serif; font-size: 1.1rem; font-weight: 700; color: var(--ink);
+        }
+        .timer-lbl { font-size: .68rem; color: var(--muted); letter-spacing: .4px; text-transform: uppercase; }
+
+        .question-card {
+            background: var(--white); border: 1px solid var(--border); border-radius: 20px;
+            padding: clamp(24px,4vw,40px); box-shadow: var(--shadow-sm);
+            animation: fadeUp .4s ease both;
+        }
+        @keyframes fadeUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+
+        .q-category {
+            display: inline-flex; align-items: center; gap: 6px; background: var(--ivory);
+            border: 1px solid var(--border); border-radius: 8px; padding: 4px 12px;
+            font-size: .75rem; font-weight: 500; letter-spacing: .4px; text-transform: uppercase;
+            color: var(--muted); margin-bottom: 18px;
+        }
+        .q-difficulty {
+            display: inline-flex; align-items: center; border-radius: 8px;
+            padding: 4px 12px; font-size: .75rem; font-weight: 500;
+            letter-spacing: .4px; text-transform: uppercase;
+        }
+        .q-difficulty.easy  { background:#EAF5EE; color:#2E7D52; border:1px solid #A8D5BB; }
+        .q-difficulty.medium{ background:#FFF8E6; color:#9A6E2A; border:1px solid #E8C97A; }
+        .q-difficulty.hard  { background:#FDECEA; color:#C0392B; border:1px solid #F2AAAA; }
+        .q-text {
+            font-family: 'Cormorant Garamond', serif; font-size: clamp(1.25rem,3vw,1.75rem);
+            font-weight: 600; line-height: 1.4; color: var(--ink); margin-bottom: 32px;
+            margin-top: 12px;
+        }
+
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        .option-btn {
+            background: var(--ivory); border: 1.5px solid var(--border); border-radius: var(--radius);
+            padding: 16px 20px; text-align: left; cursor: pointer;
+            transition: border-color .18s, background .18s, transform .12s, box-shadow .18s;
+            position: relative; overflow: hidden; font-family: 'DM Sans', sans-serif;
+            font-size: .9rem; color: var(--ink);
+        }
+        .option-btn::before {
+            content:''; position:absolute; inset:0;
+            background:linear-gradient(135deg,rgba(201,168,76,.12),transparent);
+            opacity:0; transition:opacity .2s;
+        }
+        .option-btn:hover { border-color:var(--gold); background:var(--white); transform:translateY(-2px); box-shadow:0 6px 20px rgba(201,168,76,.15); }
+        .option-btn:hover::before { opacity:1; }
+        .option-btn.selected { border-color:var(--gold); background:linear-gradient(135deg,rgba(201,168,76,.1),var(--white)); box-shadow:0 0 0 3px rgba(201,168,76,.2); }
+        .option-btn.correct  { border-color:var(--green); background:var(--green-lt); }
+        .option-btn.wrong    { border-color:var(--red);   background:var(--red-lt);   }
+        .option-letter {
+            display:inline-flex; align-items:center; justify-content:center;
+            width:26px; height:26px; border-radius:8px; background:var(--white);
+            border:1px solid var(--border); font-size:.75rem; font-weight:600;
+            color:var(--muted); margin-right:10px; flex-shrink:0; vertical-align:middle;
+            transition:background .2s, border-color .2s;
+        }
+        .option-btn.selected .option-letter { background:var(--gold); border-color:var(--gold); color:var(--white); }
+
+        .action-row { display:flex; align-items:center; justify-content:flex-end; margin-top:28px; gap:12px; flex-wrap:wrap; }
+        .btn-submit {
+            padding:12px 32px;
+            background:linear-gradient(135deg,var(--gold-lt),var(--gold),var(--gold-dk));
+            border:none; border-radius:var(--radius); font-family:'DM Sans',sans-serif;
+            font-size:.95rem; font-weight:500; color:var(--white); cursor:pointer;
+            letter-spacing:.3px; box-shadow:0 6px 18px rgba(201,168,76,.4);
+            transition:transform .15s, box-shadow .15s;
+        }
+        .btn-submit:hover { transform:translateY(-2px); box-shadow:0 10px 26px rgba(201,168,76,.5); }
+        .btn-submit:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+
+        .feedback-msg { display:none; border-radius:var(--radius); padding:14px 18px; font-size:.88rem; font-weight:500; margin-top:16px; }
+        .feedback-msg.show    { display:block; }
+        .feedback-msg.correct { background:var(--green-lt); color:var(--green); border:1px solid #A8D5BB; }
+        .feedback-msg.wrong   { background:var(--red-lt);   color:var(--red);   border:1px solid #F2AAAA; }
+
+        .waiting-card {
+            background:var(--white); border:1px solid var(--border); border-radius:20px;
+            padding:52px 40px; text-align:center; box-shadow:var(--shadow-sm);
+        }
+        .spinner {
+            width:48px; height:48px; border:3px solid var(--border); border-top-color:var(--gold);
+            border-radius:50%; margin:0 auto 20px; animation:spin 1s linear infinite;
+        }
+        @keyframes spin { to{transform:rotate(360deg)} }
+        .waiting-card h3 { font-family:'Cormorant Garamond',serif; font-size:1.5rem; font-weight:700; margin-bottom:8px; }
+        .waiting-card p  { color:var(--muted); font-size:.9rem; }
+
+        @media (max-width:900px){ .arena{ grid-template-columns:260px 1fr; gap:18px; } }
+        @media (max-width:640px){
+            nav{padding:0 16px}
+            .nav-brand span,.ws-badge .ws-label{display:none}
+            .arena{grid-template-columns:1fr;padding:16px;gap:16px}
+            .leaderboard-panel{position:static}
+            .lb-list{display:flex;gap:0;overflow-x:auto;padding:10px 16px}
+            .lb-item{flex-direction:column;align-items:center;min-width:70px;gap:4px;padding:8px 10px}
+            .lb-rank{font-size:.85rem}
+            .lb-info{text-align:center}
+            .lb-detail{display:none}
+            .lb-score{font-size:1rem}
+            .options-grid{grid-template-columns:1fr}
+            .quiz-meta{gap:14px}
+            .timer-wrap{margin-left:0}
+            .action-row{flex-direction:column}
+            .btn-submit{width:100%;text-align:center}
+        }
+    </style>
+</head>
+<body>
+
+<nav>
+    <a class="nav-brand" href="#">
+        <div class="crown-ico">👑</div>
+        Quiz<span>Royale</span>
+    </a>
+    <div class="nav-right">
+        <div class="ws-badge">
+            <div class="ws-dot" id="wsDot"></div>
+            <span class="ws-label" id="wsLabel">Connecting…</span>
+        </div>
+        <div class="user-pill">
+            <div class="avatar" id="navAvatar">{{ user.username|slice:":2"|upper }}</div>
+            <span id="navName">{{ user.username }}</span>
+        </div>
+    </div>
+</nav>
+
+<main class="arena">
+
+    <aside class="leaderboard-panel">
+        <div class="panel-header">
+            <h2>🏆 Leaderboard <span class="live-tag">Live</span></h2>
+            <div class="lb-count" id="lbCount">{{ leaderboard|length }} player{{ leaderboard|length|pluralize }}</div>
+        </div>
+        <!-- BUG FIX B: initial server-rendered leaderboard, then JS overwrites it via WS -->
+        <div class="lb-list" id="leaderboardList">
+            {% for entry in leaderboard %}
+                <div class="lb-item {% if entry.user == request.user %}is-me{% endif %}">
+                    <div class="lb-rank {% if forloop.counter == 1 %}top1{% elif forloop.counter == 2 %}top2{% elif forloop.counter == 3 %}top3{% endif %}">
+                        {{ forloop.counter }}
+                    </div>
+                    {# BUG FIX C: was {{ user.username }} (always current user). Fixed to {{ entry.user.username }} #}
+                    <div class="lb-avatar">{{ entry.user.username|slice:":2"|upper }}</div>
+                    <div class="lb-info">
+                        <div class="lb-name">{{ entry.user.username }}</div>
+                        <div class="lb-detail">{{ entry.correct }} correct</div>
+                    </div>
+                    <div class="lb-score">{{ entry.score }}</div>
+                </div>
+            {% empty %}
+                <div class="lb-empty">No scores yet.</div>
+            {% endfor %}
+        </div>
+    </aside>
+
+    <section class="quiz-panel">
+        <div class="quiz-meta">
+            <div class="meta-item">
+                <span class="meta-lbl">Score</span>
+                <span class="meta-val gold" id="scoreDisplay">0</span>
+            </div>
+            <div class="timer-wrap" style="margin-left:auto;">
+                <div class="timer-ring">
+                    <svg width="52" height="52" viewBox="0 0 52 52">
+                        <circle class="bg" cx="26" cy="26" r="22"/>
+                        <circle class="progress" id="timerCircle" cx="26" cy="26" r="22"
+                                stroke-dasharray="138" stroke-dashoffset="138"/>
+                    </svg>
+                    <div class="timer-num" id="timerNum">–</div>
+                </div>
+                <span class="timer-lbl">Sec</span>
+            </div>
+        </div>
+
+        <div class="waiting-card" id="waitingCard">
+            <div class="spinner"></div>
+            <h3 id="waitingMsg">Waiting for the quiz to start…</h3>
+            <p id="waitingSubMsg">The host will launch the first question shortly.</p>
+        </div>
+
+        <div class="question-card" id="questionCard" style="display:none;">
+            <div class="q-category" id="qCategory"></div>
+            <span class="q-difficulty" id="qDifficulty"></span>
+            <p class="q-text" id="qText"></p>
+            <div class="options-grid" id="optionsGrid"></div>
+            <div class="feedback-msg" id="feedbackMsg"></div>
+            <div class="action-row">
+                <button class="btn-submit" id="submitBtn" onclick="sendAnswer()" disabled>
+                    Submit Answer
+                </button>
+            </div>
+        </div>
+    </section>
+</main>
+
+<script>
+    /* ── Django context ── */
+    const username = '{{ user.username }}';
+    const userId   = '{{ user.id }}';    // BUG FIX D: used for isMe check in leaderboard only — never sent to server
+    const CSRF     = '{{ csrf_token }}'; // BUG FIX E: POST requests require CSRF token
+
+    document.getElementById('navAvatar').textContent = username.slice(0,2).toUpperCase();
+    document.getElementById('navName').textContent   = username;
+
+    /* ── State ── */
+    let selectedOptionId  = null;
+    let currentQuestionId = null; // BUG FIX F: was hardcoded as '10' — must track the real question id from WS
+    let timerInterval     = null;
+    const CIRCUMFERENCE   = 138;
+
+    /* ── Timer ── */
+    function startTimer(seconds) {
+        clearInterval(timerInterval);
+        let timeLeft = seconds;
+        const circle = document.getElementById('timerCircle');
+        const numEl  = document.getElementById('timerNum');
+
+        circle.style.stroke = 'var(--gold)';
+        numEl.textContent = timeLeft;
+        circle.style.strokeDashoffset = 0;
+
+        timerInterval = setInterval(() => {
+            timeLeft--;
+            numEl.textContent = timeLeft;
+            circle.style.strokeDashoffset = CIRCUMFERENCE * (1 - timeLeft / seconds);
+            if (timeLeft <= 5) circle.style.stroke = '#C0392B';
+            if (timeLeft <= 0) { clearInterval(timerInterval); lockOptions(); }
+        }, 1000);
+    }
+
+    function stopTimer() { clearInterval(timerInterval); }
+
+    /* ── Question rendering ── */
+    const letters = ['A','B','C','D','E','F'];
+
+    function renderQuestion(data) {
+        currentQuestionId = data.question_id; // BUG FIX F continued: store real id from WS payload
+
+        document.getElementById('waitingCard').style.display  = 'none';
+        document.getElementById('questionCard').style.display = '';
+
+        document.getElementById('qCategory').textContent = data.category || '';
+        document.getElementById('qText').textContent     = data.question;
+
+        const diffEl = document.getElementById('qDifficulty');
+        diffEl.textContent = data.difficulty || '';
+        diffEl.className   = 'q-difficulty ' + (data.difficulty || '').toLowerCase();
+
+        const grid = document.getElementById('optionsGrid');
+        grid.innerHTML   = '';
+        selectedOptionId = null;
+        document.getElementById('submitBtn').disabled = true;
+
+        data.options.forEach((opt, i) => {
+            const btn = document.createElement('button');
+            btn.className        = 'option-btn';
+            btn.dataset.optionId = opt.id;
+            btn.innerHTML        = `<span class="option-letter">${letters[i]}</span>${opt.text}`;
+            btn.addEventListener('click', () => selectOption(btn, opt.id));
+            grid.appendChild(btn);
+        });
+
+        const fb = document.getElementById('feedbackMsg');
+        fb.className   = 'feedback-msg';
+        fb.textContent = '';
+
+        startTimer(data.time_limit || 30);
+    }
+
+    /* ── Option selection ── */
+    function selectOption(btn, optionId) {
+        document.querySelectorAll('.option-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        selectedOptionId = optionId;
+        document.getElementById('submitBtn').disabled = false;
+    }
+
+    function lockOptions() {
+        document.querySelectorAll('.option-btn').forEach(b => b.style.pointerEvents = 'none');
+        document.getElementById('submitBtn').disabled = true;
+    }
+
+    /* ── Submit answer ── */
+    // BUG FIX G: was GET with query params — changed to POST with JSON body + CSRF token.
+    // BUG FIX F: was hardcoded question_id=10 — now uses currentQuestionId from WS.
+    // BUG FIX D: user_id removed — server uses request.user (the session), never trust client.
+    function sendAnswer() {
+        if (!selectedOptionId || !currentQuestionId) return;
+
+        fetch('/quiz/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': CSRF,
+            },
+            body: JSON.stringify({
+                question_id: currentQuestionId,
+                option_id:   selectedOptionId,
+            }),
+        })
+        .then(r => r.json())
+        .then(result => {
+            if (result.status === 'success') {
+                lockOptions();
+                stopTimer();
+                showFeedback(result.is_correct);
+                updateScore(result.new_points);
+                fetchLeaderboard();
+                setTimeout(() => {
+                    document.getElementById('waitingMsg').textContent    = 'Waiting for the next question…';
+                    document.getElementById('waitingSubMsg').textContent = 'The host will launch the next question shortly.';
+                    document.getElementById('questionCard').style.display = 'none';
+                    document.getElementById('waitingCard').style.display  = '';
+                }, 1500);
+            } else {
+                console.warn('Answer error:', result.error);
+            }
+        })
+        .catch(err => console.error('Network error:', err));
+    }
+
+    /* ── Fetch leaderboard after answer ── */
+    function fetchLeaderboard() {
+        fetch('/quiz/leaderboard/')
+            .then(r => r.json())
+            .then(data => renderLeaderboard(data.leaderboard))
+            .catch(err => console.error('Leaderboard fetch error:', err));
+    }
+
+    /* ── Feedback ── */
+    function showFeedback(correct) {
+        const fb = document.getElementById('feedbackMsg');
+        fb.className   = 'feedback-msg show ' + (correct ? 'correct' : 'wrong');
+        fb.textContent = correct ? '✓ Correct! Well done.' : '✗ Wrong answer.';
+    }
+
+    function updateScore(score) {
+        document.getElementById('scoreDisplay').textContent = score;
+    }
+
+    /* ── Leaderboard (rebuilt from WS push) ── */
+    // BUG FIX H: was reading entry.username and entry.score, but signals.py sent "name" and "points".
+    // Both sides now use "username" and "points" consistently.
+    function renderLeaderboard(entries) {
+        const list = document.getElementById('leaderboardList');
+        list.innerHTML = '';
+
+        const countEl = document.getElementById('lbCount');
+        if (countEl) countEl.textContent = entries.length + ' player' + (entries.length !== 1 ? 's' : '');
+
+        if (!entries.length) {
+            list.innerHTML = '<div class="lb-empty">No scores yet.</div>';
+            return;
+        }
+
+        const rankClasses = ['top1','top2','top3'];
+
+        entries.forEach((entry, i) => {
+            const isMe = String(entry.player_id) === String(userId);
+            const div  = document.createElement('div');
+            div.className = 'lb-item' + (isMe ? ' is-me' : '');
+            div.innerHTML = `
+                <div class="lb-rank ${rankClasses[i] || ''}">${i + 1}</div>
+                <div class="lb-avatar">${entry.username.slice(0,2).toUpperCase()}</div>
+                <div class="lb-info">
+                    <div class="lb-name">${entry.username}</div>
+                    <div class="lb-detail">${entry.correct} correct</div>
+                </div>
+                <div class="lb-score">${entry.points}</div>`;
+            list.appendChild(div);
+        });
+    }
+
+    /* ── WebSocket ── */
+    let ws;
+
+    function connectWebSocket() {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        ws = new WebSocket(`${protocol}//${window.location.host}/ws/quiz/`);
+
+        ws.onopen = () => {
+            console.log('✅ WebSocket connected');
+            document.getElementById('wsDot').classList.add('connected');
+            document.getElementById('wsLabel').textContent = 'Live';
+        };
+
+        ws.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            console.log('📩 WS message:', data);
+
+            // BUG FIX I: was checking data.type === "new_question" but consumer sends
+            // type: "question_notification" — so questions NEVER rendered.
+            // Fixed to match what the consumer actually sends.
+            if (data.type === 'question_notification') {
+                renderQuestion(data);
+            } else if (data.type === 'leaderboard_update') {
+                renderLeaderboard(data.data);
+            }
+        };
+
+        ws.onclose = () => {
+            console.log('❌ WebSocket disconnected. Reconnecting in 3s…');
+            document.getElementById('wsDot').classList.remove('connected');
+            document.getElementById('wsLabel').textContent = 'Reconnecting…';
+            setTimeout(connectWebSocket, 3000);
+        };
+
+        ws.onerror = (err) => {
+            console.error('WebSocket error:', err);
+        };
+    }
+
+    document.addEventListener('DOMContentLoaded', connectWebSocket);
+</script>
+</body>
+</html>
